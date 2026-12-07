@@ -1,0 +1,16 @@
+- name: Remover netplan do instalador
+  ansible.builtin.file: {path: "/etc/netplan/{{ item }}", state: absent}
+  loop: [50-cloud-init.yaml, 00-installer-config.yaml]
+  notify: netplan apply
+
+- name: Desligar a rede do cloud-init para ele não sobrescrever
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+    content: "network: {config: disabled}\n"
+
+- name: Netplan do homelab
+  ansible.builtin.template:
+    src: "{{ 'management' if 'management' in group_names else 'kvm' }}.yaml.j2"
+    dest: /etc/netplan/01-homelab.yaml
+    mode: "0600"
+  notify: netplan apply

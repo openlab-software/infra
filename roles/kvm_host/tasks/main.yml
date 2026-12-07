@@ -1,0 +1,67 @@
+- name: Checar suporte a virtualização (VT-x ligado na BIOS)
+  ansible.builtin.command: grep -Ec '(vmx|svm)' /proc/cpuinfo
+  changed_when: false
+  register: vt
+  failed_when: vt.stdout | int == 0
+
+- name: KVM e agente do CloudStack
+  ansible.builtin.apt: {name: [qemu-kvm, cloudstack-agent, cpu-checker]}
+
+- name: libvirt ouvindo em TCP (migração ao vivo)
+  ansible.builtin.blockinfile:
+    path: /etc/libvirt/libvirtd.conf
+    block: |
+      listen_tls = 0
+      listen_tcp = 1
+      tcp_port = "16509"
+      mdns_adv = 0
+      auth_tcp = "none"
+  notify: restart libvirtd
+
+- name: Modo --listen
+  ansible.builtin.lineinfile:
+    path: /etc/default/libvirtd
+    regexp: '^LIBVIRTD_ARGS='
+    line: 'LIBVIRTD_ARGS="--listen"'
+  notify: restart libvirtd
+
+- name: Mascarar sockets do systemd (conflitam com --listen)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    masked: true
+    state: stopped
+  loop: [libvirtd.socket, libvirtd-ro.socket, libvirtd-admin.socket, libvirtd-tls.socket, libvirtd-tcp.socket]
+  notify: restart libvirtd
+
+- name: Desligar AppArmor do libvirt
+  ansible.builtin.file:
+    src: /etc/apparmor.d/{{ item }}
+    dest: /etc/apparmor.d/disable/{{ item }}
+    state: link
+  loop: [usr.sbin.libvirtd, usr.lib.libvirt.virt-aa-helper]
+  notify: reload apparmor
+
+- name: Modelo de CPU comum entre os hosts
+  ansible.builtin.lineinfile:
+    path: /etc/cloudstack/agent/agent.properties
+    regexp: '^{{ item.k }}='
+    line: '{{ item.k }}={{ item.v }}'
+  loop:
+    - {k: guest.cpu.mode, v: custom}
+    - {k: guest.cpu.model, v: "{{ guest_cpu_model }}"}
+
+- name: Login root por senha (o Management Server instala o host por SSH)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/90-cloudstack.conf
+    content: |
+      Match Address {{ vlans.mgmt.cidr }}
+        PermitRootLogin yes
+        PasswordAuthentication yes
+  notify: restart ssh
+
+- name: Senha do root
+  ansible.builtin.user:
+    name: root
+    password: "{{ kvm_root_password | password_hash('sha512', 'homelabiac') }}"
+    update_password: always
+  no_log: true

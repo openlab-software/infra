@@ -1,0 +1,15 @@
+# Gera o autoinstall.yaml de cada PC em build/<host>/.
+# Copie o arquivo para a raiz do pendrive do Ubuntu Server 24.04 (ver README).
+- name: Gerar autoinstall do Ubuntu
+  hosts: all
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Pasta de saída
+      ansible.builtin.file: {path: "{{ playbook_dir }}/../build/{{ inventory_hostname }}", state: directory}
+      delegate_to: localhost
+    - name: Renderizar autoinstall.yaml
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../00-ubuntu/autoinstall.yaml.j2"
+        dest: "{{ playbook_dir }}/../build/{{ inventory_hostname }}/autoinstall.yaml"
+      delegate_to: localhost

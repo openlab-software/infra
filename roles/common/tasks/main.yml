@@ -1,0 +1,26 @@
+- name: Hostname
+  ansible.builtin.hostname: {name: "{{ hostname }}"}
+
+- name: /etc/hosts com todos os PCs
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for h in groups['all'] %}
+      10.10.10.{{ hostvars[h].host_octet }} {{ hostvars[h].hostname }}.{{ domain }} {{ hostvars[h].hostname }}
+      {% endfor %}
+
+- name: Pacotes base
+  ansible.builtin.apt:
+    name: [chrony, openssh-server, python3-pymysql, nfs-common, vim, htop, net-tools, bridge-utils]
+    update_cache: true
+
+- name: NTP (relógio errado quebra o CloudStack)
+  ansible.builtin.copy:
+    dest: /etc/chrony/sources.d/homelab.sources
+    content: |
+      {% for s in ntp_servers %}server {{ s }} iburst
+      {% endfor %}
+  notify: restart chrony
+
+- name: Fuso horário
+  community.general.timezone: {name: America/Sao_Paulo}

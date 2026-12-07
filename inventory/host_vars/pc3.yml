@@ -1,0 +1,7 @@
+# PC3: X79 Server V1.2 Dual Xeon, host KVM
+hostname: pc3-kvm
+host_octet: 13
+nics:
+  nic0: {mac: "00:00:00:00:03:00"}      # TROQUE: -> switch P6
+  nic1: {mac: "00:00:00:00:03:01"}      # TROQUE: -> switch P7
+guest_cpu_model: SandyBridge            # IvyBridge se os Xeons forem E5 v2

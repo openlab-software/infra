@@ -1,0 +1,34 @@
+# Plano de rede do homelab. Fonte única de verdade: hEX, netplan e zona do CloudStack
+# leem daqui.
+domain: homelab.lan
+ansible_user: patrick
+ansible_become: true
+
+vlans:
+  mgmt:    {id: 10, cidr: 10.10.10.0/24, gateway: 10.10.10.1}
+  storage: {id: 20, cidr: 10.10.20.0/24}
+  public:  {id: 30, cidr: 10.10.30.0/24, gateway: 10.10.30.1}
+guest_vlan_range: "100-120"   # TL-SG108E aceita no máximo 32 VLANs
+
+dns_internal: 10.10.10.1
+dns_external: [1.1.1.1, 8.8.8.8]
+ntp_servers: [a.st1.ntp.br, b.st1.ntp.br]
+
+management_ip: 10.10.10.11
+nfs_server_ip: 10.10.20.11
+nfs_export_root: /export
+
+cloudstack_version: "4.22"           # série LTS; o apt instala o patch mais novo (4.22.1.x)
+cloudstack_repo_url: http://download.cloudstack.org/ubuntu
+cloudstack_repo_key: http://packages.shapeblue.com/release.asc
+
+zone:
+  name: homelab
+  public_range: {start: 10.10.30.100, end: 10.10.30.199}
+  pod_range:    {start: 10.10.10.100, end: 10.10.10.150}
+  storage_range: {start: 10.10.20.100, end: 10.10.20.150}
+  primary_storage_path: /export/primary
+  secondary_storage_path: /export/secondary
+
+# Acesso administrativo (chave pública pode ir pro Git; a privada nunca)
+admin_ssh_pubkey_file: ~/.ssh/id_ed25519.pub

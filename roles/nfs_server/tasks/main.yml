@@ -1,0 +1,25 @@
+- name: Servidor NFS
+  ansible.builtin.apt: {name: nfs-kernel-server}
+
+- name: Formatar disco do NFS (só se estiver vazio)
+  community.general.filesystem: {fstype: ext4, dev: "{{ nfs_disk }}"}
+  when: nfs_disk is defined
+
+- name: Montar {{ nfs_export_root }}
+  ansible.posix.mount:
+    path: "{{ nfs_export_root }}"
+    src: "{{ nfs_disk }}"
+    fstype: ext4
+    opts: defaults,noatime
+    state: mounted
+  when: nfs_disk is defined
+
+- name: Pastas de storage primário e secundário
+  ansible.builtin.file: {path: "{{ item }}", state: directory, mode: "0777"}
+  loop: ["{{ zone.primary_storage_path }}", "{{ zone.secondary_storage_path }}"]
+
+- name: Export só para a VLAN de storage
+  ansible.builtin.copy:
+    dest: /etc/exports
+    content: "{{ nfs_export_root }} {{ vlans.storage.cidr }}(rw,async,no_root_squash,no_subtree_check)\n"
+  notify: exportfs

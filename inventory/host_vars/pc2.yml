@@ -1,0 +1,7 @@
+# PC2: Oracyn X99 Vortex Plus (dual 2.5 GbE), host KVM
+hostname: pc2-kvm
+host_octet: 12
+nics:
+  nic0: {mac: "00:00:00:00:02:00"}      # TROQUE: -> switch P4 (cloudbr0: VLAN 10 + 20 tagged)
+  nic1: {mac: "00:00:00:00:02:01"}      # TROQUE: -> switch P5 (cloudbr1: VLAN 30 + guest)
+guest_cpu_model: SandyBridge            # menor denominador comum com o PC3

@@ -1,0 +1,7 @@
+# PC1: LGA1156, Management Server + MySQL + NFS
+hostname: pc1-mgmt
+host_octet: 11
+nics:
+  mgmt:    {mac: "00:00:00:00:01:0a"}   # TROQUE: porta onboard -> switch P2 (VLAN 10)
+  storage: {mac: "00:00:00:00:01:14"}   # TROQUE: Intel 82574L -> switch P3 (VLAN 20)
+nfs_disk: /dev/sdb                      # disco dedicado ao NFS (formatado se estiver vazio)

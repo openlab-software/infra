@@ -1,0 +1,15 @@
+# Gerenciado pelo Ansible (homelab-iac). PC1: duas NICs, sem bridge.
+network:
+  version: 2
+  ethernets:
+    mgmt0:
+      match: {macaddress: "{{ nics.mgmt.mac }}"}
+      set-name: mgmt0
+      addresses: [10.10.10.{{ host_octet }}/24]
+      routes: [{to: default, via: {{ vlans.mgmt.gateway }}}]
+      nameservers: {addresses: [{{ dns_internal }}], search: [{{ domain }}]}
+    stor0:
+      match: {macaddress: "{{ nics.storage.mac }}"}
+      set-name: stor0
+      addresses: [10.10.20.{{ host_octet }}/24]
+      mtu: 1500

@@ -1,0 +1,27 @@
+# Gerenciado pelo Ansible (homelab-iac). Host KVM: cloudbr0 (mgmt + storage), cloudbr1 (public + guest).
+network:
+  version: 2
+  ethernets:
+    nic0:
+      match: {macaddress: "{{ nics.nic0.mac }}"}
+      set-name: nic0
+      dhcp4: false
+    nic1:
+      match: {macaddress: "{{ nics.nic1.mac }}"}
+      set-name: nic1
+      dhcp4: false
+  bridges:
+    cloudbr0:
+      interfaces: [nic0]
+      addresses: [10.10.10.{{ host_octet }}/24]
+      routes: [{to: default, via: {{ vlans.mgmt.gateway }}}]
+      nameservers: {addresses: [{{ dns_internal }}], search: [{{ domain }}]}
+      parameters: {stp: false, forward-delay: 0}
+    cloudbr1:
+      interfaces: [nic1]
+      parameters: {stp: false, forward-delay: 0}
+  vlans:
+    cloudbr0.{{ vlans.storage.id }}:
+      id: {{ vlans.storage.id }}
+      link: cloudbr0
+      addresses: [10.10.20.{{ host_octet }}/24]

@@ -1,0 +1,12 @@
+# Configura os três PCs depois do Ubuntu instalado. Uso: make hosts
+- name: Base comum
+  hosts: all
+  roles: [common, netplan]
+
+- name: PC1, Management Server + MySQL + NFS
+  hosts: management
+  roles: [cloudstack_repo, mysql, nfs_server, cloudstack_management]
+
+- name: PC2 e PC3, hosts KVM
+  hosts: kvm_hosts
+  roles: [cloudstack_repo, kvm_host]
