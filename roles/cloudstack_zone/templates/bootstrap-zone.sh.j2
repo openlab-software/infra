@@ -20,7 +20,7 @@ fi
 
 ZONE=$(cmk create zone name={{ zone.name }} networktype=Advanced \
   dns1={{ dns_external[0] }} dns2={{ dns_external[1] }} internaldns1={{ dns_internal }} \
-  guestcidraddress=10.1.1.0/24 localstorageenabled=false | jq -r '.zone.id')
+  guestcidraddress={{ zone.guest_cidr }} localstorageenabled=false | jq -r '.zone.id')
 
 # Rede física 1: gerência + storage em cloudbr0
 PN1=$(cmk create physicalnetwork zoneid=$ZONE name=phy-mgmt isolationmethods=VLAN | jq -r '.physicalnetwork.id')

@@ -9,6 +9,13 @@ vlans:
   storage: {id: 20, cidr: 10.10.20.0/24}
   public:  {id: 30, cidr: 10.10.30.0/24, gateway: 10.10.30.1}
 guest_vlan_range: "100-120"   # TL-SG108E aceita no máximo 32 VLANs
+# Plano completo e explicado: docs/plano-ips.md
+
+# Gerência (10.10.10.0/24): .1 hEX, .2 switch, .11-.13 PCs (host_octet em host_vars/)
+switch_ip: 10.10.10.2
+management_vip: 10.10.10.10          # endereço flutuante, só com 2 Management Servers
+mgmt_reserved_range: {start: 10.10.10.14, end: 10.10.10.19}   # máquinas futuras
+dhcp_admin_range: {start: 10.10.10.200, end: 10.10.10.250}    # notebook/admin (pool do hEX)
 
 dns_internal: 10.10.10.1
 dns_external: [1.1.1.1, 8.8.8.8]
@@ -29,6 +36,13 @@ zone:
   storage_range: {start: 10.10.20.100, end: 10.10.20.150}
   primary_storage_path: /export/primary
   secondary_storage_path: /export/secondary
+  guest_cidr: 10.1.1.0/24            # cada rede isolada ganha a sua (10.1.2.0/24, ...)
+
+# Kubernetes
+k8s:
+  loadbalancer_range: {start: 10.10.30.200, end: 10.10.30.220}  # MetalLB; fora do public_range
+  pod_cidr: 172.16.0.0/16
+  service_cidr: 172.17.0.0/16        # o CKS não expõe essas duas; ver docs/plano-ips.md
 
 # Acesso administrativo (chave pública pode ir pro Git; a privada nunca)
 admin_ssh_pubkey_file: ~/.ssh/id_ed25519.pub

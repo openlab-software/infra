@@ -2,6 +2,7 @@
 # O Makefile copia este arquivo para o hEX (192.168.88.1, config de fábrica) e roda:
 #   /system reset-configuration no-defaults=yes skip-backup=yes run-after-reset=hex.rsc
 # O hEX reinicia e aplica tudo sozinho. Ligue o notebook na ether3 depois (DHCP na VLAN 10).
+# Plano de IPs: docs/plano-ips.md (pool admin .200-.250; .10-.19 e .100-.150 ficam fora do DHCP)
 # ether1 = WAN (casa) | ether2 = trunk p/ switch P1 | ether3 = admin (VLAN 10) | ether4 = acesso de emergência
 
 # Espera as interfaces subirem após o reset
@@ -25,6 +26,7 @@
 /ip dhcp-client add interface=ether1 comment="WAN"
 /ip dns set servers=1.1.1.1,8.8.8.8 allow-remote-requests=yes
 /ip dns static add name=cloudstack.homelab.lan address=10.10.10.11
+/ip dns static add name=switch.homelab.lan address=10.10.10.2
 
 /ip pool add name=pool-admin ranges=10.10.10.200-10.10.10.250
 /ip dhcp-server add name=dhcp-admin interface=vlan10-mgmt address-pool=pool-admin

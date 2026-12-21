@@ -23,6 +23,8 @@ Rede (hEX + switch)                              01-network/   RouterOS script +
 | PC3 (X79 Server V1.2 Dual) | Host KVM | 10.10.10.13 | 10.10.20.13 |
 
 VLANs: 10 gerência, 20 storage (sem gateway), 30 pública, 100–120 guest.
+Plano de IPs completo (faixas do CloudStack, DHCP, MetalLB, pods e services):
+[docs/plano-ips.md](docs/plano-ips.md).
 Cabeamento porta a porta: [01-network/switch/README.md](01-network/switch/README.md).
 
 ## O que você precisa editar
