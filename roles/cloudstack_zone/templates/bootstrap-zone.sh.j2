@@ -77,6 +77,11 @@ cmk add imagestore provider=NFS zoneid=$ZONE name=secondary-cephfs \
 
 cmk update zone id=$ZONE allocationstate=Enabled >/dev/null
 
+# Oferta de disco "ceph-hdd": tamanho livre e storage compartilhado (o único é o pool RBD do Ceph).
+# A StorageClass ceph-hdd do Kubernetes aponta para ela (04-kubernetes/csi.sh).
+cmk create diskoffering name=ceph-hdd displaytext="Disco no Ceph (HDs do PC1 e PC2)" \
+  customized=true storagetype=shared provisioningtype=thin >/dev/null
+
 # Kubernetes Service (CKS)
 cmk update configuration name=cloud.kubernetes.service.enabled value=true >/dev/null
 cmk update configuration name=endpoint.url value=http://{{ management_ip }}:8080/client/api >/dev/null

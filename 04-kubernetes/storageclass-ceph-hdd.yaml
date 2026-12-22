@@ -1,0 +1,15 @@
+# StorageClass padrão do cluster. Todo PVC sem storageClassName cai aqui.
+# O CSI pede ao CloudStack um volume da oferta ceph-hdd, que vive no pool RBD do Ceph
+# (HDs do PC1 e do PC2, 2 cópias). DISK_OFFERING_ID é preenchido pelo csi.sh.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ceph-hdd
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: csi.cloudstack.apache.org
+reclaimPolicy: Delete            # troque para Retain se quiser manter o disco ao apagar o PVC
+volumeBindingMode: WaitForFirstConsumer   # exigido pelo CSI do CloudStack
+allowVolumeExpansion: true
+parameters:
+  csi.cloudstack.apache.org/disk-offering-id: DISK_OFFERING_ID

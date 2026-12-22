@@ -4,7 +4,7 @@ SHELL := /bin/bash
 VAULT ?= --ask-vault-pass
 ANSIBLE := ansible-playbook $(VAULT)
 
-.PHONY: help deps usb pc1 hosts dns ceph zone api-keys k8s all check jogo lab
+.PHONY: help deps usb pc1 hosts dns ceph zone api-keys k8s csi all check jogo lab
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -34,8 +34,12 @@ zone: ## Cria a zona do CloudStack (Ceph como storage) e liga o CKS
 api-keys: ## Mostra API key/secret do admin para o Terraform
 	ssh patrick@pc1-mgmt.homelab.lan "sudo cmk list users username=admin | jq -r '.user[0].id' | xargs -I{} sudo cmk register userkeys id={}"
 
-k8s: ## Cria o cluster Kubernetes (1 control plane + 3 workers)
+k8s: ## Cria o cluster Kubernetes (1 control plane + 3 workers) e a StorageClass ceph-hdd
 	cd 04-kubernetes && terraform init -upgrade && terraform apply
+	./04-kubernetes/csi.sh
+
+csi: ## Só o CSI e a StorageClass ceph-hdd (cluster já criado)
+	./04-kubernetes/csi.sh
 
 all: hosts zone k8s ## Tudo depois que o Rocky estiver instalado
 

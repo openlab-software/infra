@@ -57,3 +57,7 @@ output "cluster_id" {
 output "api_server_ip" {
   value = cloudstack_kubernetes_cluster.homelab.ip_address
 }
+
+output "management_ip" {
+  value = var.management_ip
+}

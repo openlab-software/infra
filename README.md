@@ -66,7 +66,7 @@ Num notebook Linux ou macOS com `make`, `ssh` e Python, na rede da casa:
 | 5 | instalar PC2 e PC3 | Rocky instala sozinho, com internet pelo PC1 | pendrive e boot |
 | 6 | `make hosts` | Rede dos hosts, Ceph completo, KVM | não |
 | 7 | `make zone` | Zona, redes, hosts, Ceph como storage, CKS ligado | não |
-| 8 | `make api-keys` e `make k8s` | Cluster Kubernetes de 4 nós | colar as chaves no tfvars |
+| 8 | `make api-keys` e `make k8s` | Cluster Kubernetes de 4 nós, CSI e StorageClass `ceph-hdd` | colar as chaves no tfvars; ter `kubectl` |
 
 O PC1 vem antes porque PC2 e PC3 só têm internet através dele.
 Tudo é idempotente: rodar de novo não refaz o que já está pronto.
@@ -90,6 +90,19 @@ Antes do boot, na BIOS: VT-x e VT-d ligados no PC2 e no PC3.
 - Os HDs só viram OSD do Ceph se estiverem vazios (sem partições). Disco com
   dados é pulado com aviso. Para usar um disco antigo, apague-o você mesmo
   (`ceph orch device zap <host> <disco> --force`) e rode `make ceph`.
+
+### Passo 8: discos para o Kubernetes (StorageClass `ceph-hdd`)
+
+Depois do Terraform, o `make k8s` roda `04-kubernetes/csi.sh`, que:
+1. garante no CloudStack a oferta de disco `ceph-hdd` (tamanho livre, storage
+   compartilhado, ou seja, o pool RBD do Ceph);
+2. baixa o kubeconfig do cluster para `~/.kube/homelab`;
+3. instala o CSI do CloudStack com as chaves de API do `terraform.tfvars`;
+4. cria a StorageClass `ceph-hdd` como padrão.
+
+Um PVC sem `storageClassName` vira um volume no Ceph, ligado ao worker do pod.
+Teste: `kubectl apply -f 04-kubernetes/exemplos/pvc-teste.yaml`.
+Por padrão instala a versão mais nova do CSI; para fixar: `CSI_VERSION=v3.0.0 make csi`.
 
 ## Dia a dia
 
@@ -118,4 +131,4 @@ no `network.yml` e rode `make dns`. O PC1 passa a baixar o repositório a cada
 
 Rocky Linux 9, CloudStack 4.22 LTS (repositório EL9), Ceph Squid (19.x) via
 cephadm, MySQL 8 do AppStream, Terraform provider `cloudstack/cloudstack` ~> 0.6,
-Kubernetes ≥ 1.33 via CKS.
+Kubernetes ≥ 1.33 via CKS, CSI do CloudStack (cloudstack/cloudstack-csi-driver).
