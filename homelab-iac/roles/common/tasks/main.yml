@@ -1,0 +1,42 @@
+- name: Descobrir o nome de cada placa de rede pelo MAC
+  ansible.builtin.include_tasks: nic_names.yml
+
+- name: Hostname
+  ansible.builtin.hostname: {name: "{{ hostname }}.{{ domain }}"}
+
+- name: /etc/hosts com todos os PCs (funciona mesmo com o DNS fora)
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    block: |
+      {% for h in groups['all'] %}
+      10.10.10.{{ hostvars[h].host_octet }} {{ hostvars[h].hostname }}.{{ domain }} {{ hostvars[h].hostname }}
+      {% endfor %}
+
+- name: EPEL (jq, htop)
+  ansible.builtin.dnf: {name: epel-release}
+
+- name: Pacotes base
+  ansible.builtin.dnf:
+    name: [chrony, openssh-server, python3, nfs-utils, vim-enhanced, htop, jq, tar, lvm2, podman, NetworkManager]
+
+- name: NTP (relógio errado quebra o CloudStack e o Ceph)
+  ansible.builtin.copy:
+    dest: /etc/chrony.conf
+    mode: "0644"
+    content: |
+      {% for s in ntp_servers %}server {{ s }} iburst
+      {% endfor %}
+      driftfile /var/lib/chrony/drift
+      makestep 1.0 3
+      rtcsync
+  notify: Restart chronyd
+
+- name: Fuso horário
+  community.general.timezone: {name: America/Sao_Paulo}
+
+- name: SELinux permissive (exigência do CloudStack)
+  ansible.posix.selinux: {policy: targeted, state: permissive}
+
+- name: firewalld desligado (PC1 usa nftables; os hosts KVM seguem a doc do CloudStack)
+  ansible.builtin.systemd: {name: firewalld, state: stopped, enabled: false}
+  failed_when: false

@@ -1,0 +1,28 @@
+# "Preciso de um disco de 10 GB": o mesmo pedido do mapa mental.
+# Sem storageClassName: usa a padrão (ceph-hdd). O disco só nasce quando o pod sobe.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: disco-teste
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: usa-disco
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["sh", "-c", "echo ola > /dados/teste && sleep 3600"]
+      volumeMounts:
+        - name: dados
+          mountPath: /dados
+  volumes:
+    - name: dados
+      persistentVolumeClaim:
+        claimName: disco-teste

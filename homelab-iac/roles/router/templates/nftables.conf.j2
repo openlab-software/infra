@@ -1,0 +1,39 @@
+#!/usr/sbin/nft -f
+# Gerenciado pelo Ansible (homelab-iac, roles/router). PC1 = roteador do lab.
+flush ruleset
+
+define CASA = "{{ nic_name.home }}"
+define LAB = "br-lab"
+define PC_TRABALHO = {{ home.workstation_ip }}
+define LAB_NETS = { {{ networks.mgmt.cidr }}, {{ networks.public.cidr }} }
+define DISCOS = {{ networks.storage.cidr }}
+
+table inet filtro {
+  chain entrada {
+    type filter hook input priority 0; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    iif lo accept
+    icmp type echo-request accept
+    iifname $LAB accept                                  # o lab fala com o PC1 à vontade
+    iifname $CASA ip saddr $PC_TRABALHO accept           # só o PC de trabalho entra pela casa
+  }
+
+  chain repasse {
+    type filter hook forward priority 0; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    ip saddr $DISCOS drop                                # rede dos discos nunca sai do lab
+    ip daddr $DISCOS drop
+    iifname $LAB oifname $LAB accept                     # PC2 <-> PC3 pela bridge
+    iifname $LAB oifname $CASA ip saddr $LAB_NETS accept # lab e VMs -> internet
+    iifname $CASA oifname $LAB ip saddr $PC_TRABALHO accept
+  }
+}
+
+table ip nat {
+  chain saida {
+    type nat hook postrouting priority 100;
+    oifname $CASA ip saddr $LAB_NETS masquerade
+  }
+}

@@ -1,0 +1,78 @@
+# Host KVM no Rocky Linux 9, seguindo a documentação do CloudStack 4.22 para EL9.
+- name: Checar suporte a virtualização (VT-x ligado na BIOS)
+  ansible.builtin.command: grep -Ec '(vmx|svm)' /proc/cpuinfo
+  changed_when: false
+  register: vt
+  failed_when: vt.stdout | int == 0
+
+- name: KVM, suporte a discos no Ceph (RBD) e agente do CloudStack
+  ansible.builtin.dnf: {name: [qemu-kvm, qemu-kvm-block-rbd, libvirt, cloudstack-agent]}
+
+- name: libvirtd.conf
+  ansible.builtin.blockinfile:
+    path: /etc/libvirt/libvirtd.conf
+    block: |
+      listen_tls = 0
+      listen_tcp = 0
+      tls_port = "16514"
+      tcp_port = "16509"
+      auth_tcp = "none"
+      mdns_adv = 0
+  notify: Restart libvirtd
+
+- name: libvirtd em modo --listen
+  ansible.builtin.lineinfile:
+    path: /etc/sysconfig/libvirtd
+    regexp: '^#?LIBVIRTD_ARGS='
+    line: 'LIBVIRTD_ARGS="--listen"'
+    create: true
+    mode: "0644"
+  notify: Restart libvirtd
+
+- name: Usar o libvirtd monolítico, não os daemons separados do EL9
+  ansible.builtin.lineinfile:
+    path: /etc/libvirt/libvirt.conf
+    regexp: '^#?remote_mode'
+    line: 'remote_mode="legacy"'
+  notify: Restart libvirtd
+
+- name: Desligar os daemons modulares (virtqemud etc.)
+  ansible.builtin.systemd: {name: "{{ item }}", state: stopped, enabled: false, masked: true}
+  loop: [virtqemud.socket, virtqemud-ro.socket, virtqemud-admin.socket, virtqemud.service,
+         virtnetworkd.socket, virtstoraged.socket, virtnodedevd.socket, virtsecretd.socket,
+         virtinterfaced.socket, virtnwfilterd.socket, virtproxyd.socket]
+  failed_when: false
+
+- name: Mascarar sockets do libvirtd (conflitam com --listen)
+  ansible.builtin.systemd: {name: "{{ item }}", masked: true, state: stopped}
+  loop: [libvirtd.socket, libvirtd-ro.socket, libvirtd-admin.socket, libvirtd-tls.socket, libvirtd-tcp.socket]
+  notify: Restart libvirtd
+
+- name: libvirtd ligado no boot
+  ansible.builtin.systemd: {name: libvirtd, enabled: true}
+
+- name: Modelo de CPU comum entre os hosts (migração ao vivo)
+  ansible.builtin.lineinfile:
+    path: /etc/cloudstack/agent/agent.properties
+    regexp: '^{{ item.k }}='
+    line: '{{ item.k }}={{ item.v }}'
+  loop:
+    - {k: guest.cpu.mode, v: custom}
+    - {k: guest.cpu.model, v: "{{ guest_cpu_model }}"}
+
+- name: Login root por senha só a partir da gerência (o Management Server instala o host por SSH)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/90-cloudstack.conf
+    mode: "0600"
+    content: |
+      Match Address {{ networks.mgmt.cidr }}
+        PermitRootLogin yes
+        PasswordAuthentication yes
+  notify: Restart sshd
+
+- name: Senha do root
+  ansible.builtin.user:
+    name: root
+    password: "{{ kvm_root_password | password_hash('sha512', 'homelabiac') }}"
+    update_password: always
+  no_log: true

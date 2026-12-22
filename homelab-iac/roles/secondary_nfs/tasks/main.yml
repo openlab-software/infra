@@ -1,0 +1,30 @@
+# Storage secundário (templates, ISOs, snapshots): CephFS montado no PC1 e
+# exportado por NFS só para a rede dos discos. Os dados ficam no Ceph (2 cópias).
+- name: Cliente do Ceph e servidor NFS
+  ansible.builtin.dnf: {name: [ceph-common, nfs-utils]}
+
+- name: Chave do CephFS (criada pelo roles/ceph)
+  ansible.builtin.shell: "ceph auth get-key client.{{ ceph.fs_name }} > /etc/ceph/{{ ceph.fs_name }}.secret && chmod 600 /etc/ceph/{{ ceph.fs_name }}.secret"
+  args: {creates: "/etc/ceph/{{ ceph.fs_name }}.secret"}
+  no_log: true
+
+- name: Montar o CephFS em /export
+  ansible.posix.mount:
+    path: /export
+    src: "{{ groups['ceph'] | map('extract', hostvars, 'host_octet') | map('regex_replace', '^', '10.10.20.') | join(',') }}:/"
+    fstype: ceph
+    opts: "name={{ ceph.fs_name }},secretfile=/etc/ceph/{{ ceph.fs_name }}.secret,fs={{ ceph.fs_name }},_netdev,noatime"
+    state: mounted
+
+- name: Pasta do secundário
+  ansible.builtin.file: {path: "{{ zone.secondary_storage_path }}", state: directory, mode: "0777"}
+
+- name: Export só para a rede dos discos
+  ansible.builtin.copy:
+    dest: /etc/exports.d/homelab.exports
+    mode: "0644"
+    content: "{{ zone.secondary_storage_path }} {{ networks.storage.cidr }}(rw,async,no_root_squash,no_subtree_check,fsid=101)\n"
+  notify: Exportfs
+
+- name: Servidor NFS ligado
+  ansible.builtin.systemd: {name: nfs-server, state: started, enabled: true}

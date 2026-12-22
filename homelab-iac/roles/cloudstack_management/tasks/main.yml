@@ -1,0 +1,33 @@
+- name: Pacote do Management Server
+  ansible.builtin.dnf: {name: cloudstack-management}
+
+- name: Criar banco do CloudStack (uma vez)
+  ansible.builtin.command: >
+    cloudstack-setup-databases cloud:{{ cloudstack_db_password }}@localhost
+    --deploy-as=root:{{ mysql_root_password }}
+  args: {creates: /var/lib/mysql/cloud}
+  no_log: true
+
+- name: Configurar e subir o Management Server
+  ansible.builtin.command: cloudstack-setup-management
+  args: {creates: /etc/cloudstack/management/.homelab-setup-done}
+  register: setup_mgmt
+
+- name: Marca de setup concluído
+  ansible.builtin.file: {path: /etc/cloudstack/management/.homelab-setup-done, state: touch, mode: "0644"}
+  when: setup_mgmt is changed
+
+- name: Esperar a API responder na 8080
+  ansible.builtin.uri:
+    url: "http://{{ management_ip }}:8080/client/"
+    status_code: 200
+  register: api
+  until: api.status == 200
+  retries: 60
+  delay: 10
+
+- name: CloudMonkey (cmk), usado para configurar a zona
+  ansible.builtin.get_url:
+    url: https://github.com/apache/cloudstack-cloudmonkey/releases/latest/download/cmk.linux.x86-64
+    dest: /usr/local/bin/cmk
+    mode: "0755"

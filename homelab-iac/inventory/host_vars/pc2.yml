@@ -1,0 +1,15 @@
+# PC2: Oracyn X99, Xeon E5-2680 v4, 16 GB DDR4. Host KVM + PC de jogo (dual boot).
+hostname: pc2-kvm
+host_octet: 12
+ansible_host: 10.10.10.12                # via PC1 (rota no PC de trabalho, ver 01-network/)
+nics:
+  lab: {mac: "00:00:00:00:02:01"}       # TROQUE: onboard 1 -> PC1 (azul), cloudbr0
+  vms: {mac: "00:00:00:00:02:02"}       # TROQUE: onboard 2 -> PC3 (laranja), cloudbr1
+os_disk: disk/by-id/nvme-TROQUE_NVME_256GB
+dual_boot: true                         # NVMe dividido com o Windows: o Kickstart só usa espaço livre
+ceph_osd_devices:
+  - /dev/disk/by-id/ata-TROQUE_HD_500GB_A
+  - /dev/disk/by-id/ata-TROQUE_HD_500GB_B
+  - /dev/disk/by-id/ata-TROQUE_HD_500GB_C
+ceph_osd_memory_target: 1610612736    # 1,5 GiB por OSD
+guest_cpu_model: IvyBridge              # menor denominador comum com o PC3 (Xeon E5 v2)

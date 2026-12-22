@@ -1,0 +1,35 @@
+- name: jq para ler as respostas da API
+  ansible.builtin.dnf: {name: [jq, python3]}
+
+- name: Chave do Ceph para o CloudStack (criada pelo roles/ceph)
+  ansible.builtin.command: ceph auth get-key client.cloudstack
+  register: cs_key
+  changed_when: false
+  no_log: true
+
+- name: Guardar a chave
+  ansible.builtin.set_fact: {ceph_cloudstack_key: "{{ cs_key.stdout | trim }}"}
+  no_log: true
+
+- name: Script de bootstrap da zona
+  ansible.builtin.template:
+    src: bootstrap-zone.sh.j2
+    dest: /root/bootstrap-zone.sh
+    mode: "0700"
+
+- name: Criar zona, redes, pod, cluster, hosts e storages (só se a zona não existir)
+  ansible.builtin.command: /root/bootstrap-zone.sh
+  register: zone_out
+  changed_when: "'ZONA CRIADA' in zone_out.stdout"
+  no_log: true
+
+- name: Reiniciar Management Server se o CKS foi ligado agora
+  ansible.builtin.service: {name: cloudstack-management, state: restarted}
+  when: zone_out is changed
+
+- name: Esperar a API voltar
+  ansible.builtin.uri: {url: "http://{{ management_ip }}:8080/client/", status_code: 200}
+  register: api
+  until: api.status == 200
+  retries: 60
+  delay: 10

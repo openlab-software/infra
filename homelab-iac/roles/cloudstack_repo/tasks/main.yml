@@ -1,0 +1,7 @@
+- name: Repositório do CloudStack {{ cloudstack_version }} (EL9)
+  ansible.builtin.yum_repository:
+    name: cloudstack
+    description: Apache CloudStack {{ cloudstack_version }}
+    baseurl: "{{ cloudstack_repo_url }}"
+    gpgcheck: false        # como na documentação oficial do CloudStack
+    enabled: true

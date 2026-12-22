@@ -1,0 +1,4 @@
+- name: Restart libvirtd
+  ansible.builtin.service: {name: libvirtd, state: restarted}
+- name: Restart sshd
+  ansible.builtin.service: {name: sshd, state: restarted}

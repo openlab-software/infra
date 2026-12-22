@@ -1,0 +1,8 @@
+build/
+inventory/group_vars/all/secrets.yml
+.vault-pass
+04-kubernetes/terraform.tfvars
+04-kubernetes/.terraform/
+04-kubernetes/*.tfstate*
+04-kubernetes/.terraform.lock.hcl
+*.retry

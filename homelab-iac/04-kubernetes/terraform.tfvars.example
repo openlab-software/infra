@@ -1,0 +1,5 @@
+# Copie para terraform.tfvars (no .gitignore). As chaves saem de: make api-keys
+api_key            = "COLE_AQUI"
+secret_key         = "COLE_AQUI"
+kubernetes_version = "1.33.1"   # escolha a mais nova em http://download.cloudstack.org/cks/
+kubernetes_iso_url = "http://download.cloudstack.org/cks/setup-1.33.1.iso"

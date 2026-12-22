@@ -1,0 +1,21 @@
+# Gera o Kickstart (ks.cfg) de cada PC em build/<host>/.
+# Copie para um pendrive com rótulo OEMDRV (ver README): o instalador do Rocky lê sozinho.
+- name: Gerar Kickstart do Rocky Linux
+  hosts: all
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Recusar disco de sistema sem id real
+      ansible.builtin.assert:
+        that: "'TROQUE' not in os_disk"
+        fail_msg: "Defina os_disk em inventory/host_vars/{{ inventory_hostname }}.yml (ls -l /dev/disk/by-id/)"
+        quiet: true
+    - name: Pasta de saída
+      ansible.builtin.file: {path: "{{ playbook_dir }}/../build/{{ inventory_hostname }}", state: directory, mode: "0755"}
+      delegate_to: localhost
+    - name: Renderizar ks.cfg
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../00-rocky/ks.cfg.j2"
+        dest: "{{ playbook_dir }}/../build/{{ inventory_hostname }}/ks.cfg"
+        mode: "0600"
+      delegate_to: localhost

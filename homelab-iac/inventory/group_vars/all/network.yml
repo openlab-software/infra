@@ -1,0 +1,79 @@
+# Plano de rede do homelab. Fonte única de verdade: PC1 (roteador/DNS), redes dos
+# hosts, Ceph e zona do CloudStack leem daqui. Plano explicado: docs/plano-ips.md
+#
+# Topologia (sem roteador nem switch gerenciável):
+#   casa --(switch comum 100 Mb/s)-- PC1 --cabo direto-- PC2
+#                                      \--cabo direto-- PC3
+#   PC2 --cabo direto (laranja)-- PC3   só as redes das VMs (VLANs 100-120)
+# As redes de gerência, discos e internet das VMs andam sem tag nos mesmos cabos
+# azuis, separadas só pela faixa de IP.
+
+domain: homelab.lan
+ansible_user: patrick
+ansible_become: true
+
+networks:
+  mgmt:    {cidr: 10.10.10.0/24, gateway: 10.10.10.1}   # gerência
+  storage: {cidr: 10.10.20.0/24}                        # discos (Ceph/NFS); NÃO é roteada
+  public:  {cidr: 10.10.30.0/24, gateway: 10.10.30.1}   # internet das VMs, NAT no PC1
+guest_vlan_range: "100-120"                              # cabo laranja PC2 <-> PC3
+lab_supernet: 10.10.0.0/16
+
+# PC1 é o roteador do lab (bridge br-lab nos dois cabos diretos)
+router_ips: [10.10.10.1/24, 10.10.30.1/24]               # gateways (além dos .11 do PC1)
+management_vip: 10.10.10.10          # endereço flutuante, só com 2 Management Servers
+mgmt_reserved_range: {start: 10.10.10.14, end: 10.10.10.19}   # máquinas futuras
+
+# Rede da casa: o PC1 e o PC de trabalho precisam de IP fixo (reserva no roteador da casa)
+home:
+  pc1_ip: 192.168.1.50             # TROQUE: IP reservado para o PC1 no roteador da casa
+  workstation_ip: 192.168.1.60     # TROQUE: IP reservado para o PC de trabalho
+
+# DNS: dnsmasq no PC1 (roles/dns). Os PCs entram sozinhos pelo inventário;
+# aqui vão só os nomes extras.
+dns_server: 10.10.10.11
+dns_upstream: [1.1.1.1, 8.8.8.8]
+dns_records:
+  cloudstack: 10.10.10.11          # troque para o VIP .10 quando houver 2 Management Servers
+  ceph: 10.10.10.11                # painel do Ceph em https://ceph.homelab.lan:8443
+# Atualização automática do DNS pelo Git (ansible-pull). Vazio = desligado.
+dns_git_repo_url: ""               # para ligar: https://github.com/openlab-software/infra.git
+dns_git_branch: cloudstack
+dns_git_path: homelab-iac          # pasta deste projeto dentro do repositório ("." se for a raiz)
+dns_pull_interval_min: 5
+
+ntp_servers: [a.st1.ntp.br, b.st1.ntp.br]
+
+management_ip: 10.10.10.11
+
+# Rocky Linux 9 (o 10 exige CPU x86-64-v3/AVX2, que PC1 e PC3 não têm)
+rocky_version: "9"
+cloudstack_version: "4.22"           # série LTS; o dnf instala o patch mais novo (4.22.1.x)
+cloudstack_repo_url: "http://download.cloudstack.org/el/9/{{ cloudstack_version }}/"
+ceph_release: squid                  # Ceph 19.x, instalado com cephadm
+
+# Ceph: cópias só entre PC1 e PC2 (réplica 2, falha por host); PC3 é o 3º monitor
+ceph:
+  public_network: 10.10.20.0/24
+  mon_ip: 10.10.20.11
+  pool_rbd: cloudstack               # discos das VMs (storage primário)
+  fs_name: secundario                # CephFS para o storage secundário (templates/ISOs)
+  size: 2                            # 1 cópia no PC1 + 1 no PC2
+  min_size: 1                        # continua gravando com um PC fora (PC2 no Windows)
+
+zone:
+  name: homelab
+  public_range: {start: 10.10.30.100, end: 10.10.30.199}
+  pod_range:    {start: 10.10.10.100, end: 10.10.10.150}
+  storage_range: {start: 10.10.20.100, end: 10.10.20.150}
+  secondary_storage_path: /export/secondary   # NFS do PC1 por cima do CephFS
+  guest_cidr: 10.1.1.0/24            # cada rede isolada ganha a sua (10.1.2.0/24, ...)
+
+# Kubernetes
+k8s:
+  loadbalancer_range: {start: 10.10.30.200, end: 10.10.30.220}  # MetalLB; fora do public_range
+  pod_cidr: 172.16.0.0/16
+  service_cidr: 172.17.0.0/16        # o CKS não expõe essas duas; ver docs/plano-ips.md
+
+# Acesso administrativo (chave pública pode ir pro Git; a privada nunca)
+admin_ssh_pubkey_file: ~/.ssh/id_ed25519.pub

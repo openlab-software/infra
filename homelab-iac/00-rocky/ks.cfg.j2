@@ -1,0 +1,52 @@
+# Kickstart do Rocky Linux {{ rocky_version }} para {{ hostname }}.
+# Gerado por `make usb`. Não edite à mão: mude inventory/ e gere de novo.
+#
+# SEGURANÇA DOS DISCOS: o instalador só enxerga {{ os_disk }}.
+# Os HDs (Ceph) ficam invisíveis e não são tocados.
+text
+lang en_US.UTF-8
+keyboard br
+timezone America/Sao_Paulo --utc
+timesource --ntp-server={{ ntp_servers[0] }}
+
+# Rede
+{% if 'management' in group_names %}
+network --device={{ nics.home.mac }} --bootproto=dhcp --hostname={{ hostname }}.{{ domain }} --activate --onboot=yes
+{% else %}
+network --device={{ nics.lab.mac }} --bootproto=static --ip=10.10.10.{{ host_octet }} --netmask=255.255.255.0 --gateway={{ networks.mgmt.gateway }} --nameserver={{ dns_server }} --hostname={{ hostname }}.{{ domain }} --activate --onboot=yes
+{% endif %}
+
+# Usuário admin (root fica bloqueado; acesso por chave SSH)
+rootpw --lock
+user --name={{ ansible_user }} --groups=wheel --iscrypted --password={{ admin_password_hash }}
+sshkey --username={{ ansible_user }} "{{ lookup('file', admin_ssh_pubkey_file) }}"
+
+# Discos
+ignoredisk --only-use={{ os_disk }}
+{% if dual_boot | default(false) %}
+# NVMe dividido com o Windows: nada é apagado, o Rocky usa só o espaço livre.
+# Antes de instalar, encolha a partição do Windows (Gerenciamento de Disco) e deixe ~120 GB livres.
+clearpart --none
+{% else %}
+clearpart --all --initlabel --drives={{ os_disk }}
+{% endif %}
+autopart --type=lvm --nohome
+bootloader --boot-drive={{ os_disk }}
+
+selinux --permissive
+firewall --enabled --ssh
+services --enabled=sshd,chronyd
+
+%packages
+@^minimal-environment
+chrony
+python3
+tar
+%end
+
+%post
+echo "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-homelab
+chmod 440 /etc/sudoers.d/90-homelab
+%end
+
+reboot --eject

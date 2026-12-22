@@ -1,0 +1,4 @@
+# Só o DNS. Uso: make dns   (ou sozinho pelo ansible-pull no PC1)
+- name: DNS do lab (dnsmasq)
+  hosts: dns_servers
+  roles: [dns]

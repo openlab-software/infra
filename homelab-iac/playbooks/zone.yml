@@ -1,0 +1,4 @@
+# Cria a zona do CloudStack pela API e liga o CKS. Uso: make zone
+- name: Zona do CloudStack
+  hosts: management
+  roles: [cloudstack_zone]

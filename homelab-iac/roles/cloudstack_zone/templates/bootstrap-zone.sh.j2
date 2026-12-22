@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Gerado pelo Ansible. Monta a zona avançada KVM do homelab pela API (CloudMonkey).
+# Idempotente no nível da zona: se a zona "{{ zone.name }}" já existe, não faz nada.
+set -euo pipefail
+API=http://localhost:8080/client/api
+cmk set url "$API" >/dev/null
+cmk set output json >/dev/null
+
+# Primeiro login: senha de fábrica; depois troca para a do secrets.yml
+if cmk set username admin && cmk set password '{{ cloudstack_admin_password }}' && cmk sync >/dev/null 2>&1; then :; else
+  cmk set password password; cmk sync >/dev/null
+  ADMIN_ID=$(cmk list users username=admin | jq -r '.user[0].id')
+  cmk update user id="$ADMIN_ID" password='{{ cloudstack_admin_password }}' currentpassword=password >/dev/null
+  cmk set password '{{ cloudstack_admin_password }}'; cmk sync >/dev/null
+fi
+
+if [ "$(cmk list zones name={{ zone.name }} | jq -r '.count // 0')" != "0" ]; then
+  echo "zona {{ zone.name }} já existe, nada a fazer"; exit 0
+fi
+
+ZONE=$(cmk create zone name={{ zone.name }} networktype=Advanced \
+  dns1={{ dns_upstream[0] }} dns2={{ dns_upstream[1] }} internaldns1={{ dns_server }} \
+  guestcidraddress={{ zone.guest_cidr }} localstorageenabled=false | jq -r '.zone.id')
+
+# Rede física 1 (cabo azul, cloudbr0): gerência, discos e internet das VMs, tudo sem tag
+PN1=$(cmk create physicalnetwork zoneid=$ZONE name=phy-lab isolationmethods=VLAN | jq -r '.physicalnetwork.id')
+cmk add traffictype physicalnetworkid=$PN1 traffictype=Management kvmnetworklabel=cloudbr0 >/dev/null
+cmk add traffictype physicalnetworkid=$PN1 traffictype=Storage    kvmnetworklabel=cloudbr0 >/dev/null
+cmk add traffictype physicalnetworkid=$PN1 traffictype=Public     kvmnetworklabel=cloudbr0 >/dev/null
+cmk update physicalnetwork id=$PN1 state=Enabled >/dev/null
+
+# Rede física 2 (cabo laranja PC2 <-> PC3, cloudbr1): redes das VMs, VLANs {{ guest_vlan_range }}
+PN2=$(cmk create physicalnetwork zoneid=$ZONE name=phy-vms isolationmethods=VLAN vlan={{ guest_vlan_range }} | jq -r '.physicalnetwork.id')
+cmk add traffictype physicalnetworkid=$PN2 traffictype=Guest  kvmnetworklabel=cloudbr1 >/dev/null
+cmk update physicalnetwork id=$PN2 state=Enabled >/dev/null
+
+# Provedores de rede (Virtual Router e VPC Router) na rede de guest
+for P in VirtualRouter VpcVirtualRouter; do
+  NSP=$(cmk list networkserviceproviders name=$P physicalnetworkid=$PN2 | jq -r '.networkserviceprovider[0].id')
+  VRE=$(cmk list virtualrouterelements nspid=$NSP | jq -r '.virtualrouterelement[0].id')
+  cmk configure virtualrouterelement id=$VRE enabled=true >/dev/null
+  cmk update networkserviceprovider id=$NSP state=Enabled >/dev/null
+done
+NSP=$(cmk list networkserviceproviders name=InternalLbVm physicalnetworkid=$PN2 | jq -r '.networkserviceprovider[0].id')
+ILB=$(cmk list internalloadbalancerelements nspid=$NSP | jq -r '.internalloadbalancerelement[0].id')
+cmk configure internalloadbalancerelement id=$ILB enabled=true >/dev/null
+cmk update networkserviceprovider id=$NSP state=Enabled >/dev/null
+
+# Internet das VMs (sem VLAN; gateway = PC1, que faz NAT)
+cmk create vlaniprange zoneid=$ZONE forvirtualnetwork=true vlan=untagged \
+  gateway={{ networks.public.gateway }} netmask=255.255.255.0 \
+  startip={{ zone.public_range.start }} endip={{ zone.public_range.end }} >/dev/null
+
+# Pod (IPs das system VMs na gerência)
+POD=$(cmk create pod zoneid=$ZONE name=pod1 gateway={{ networks.mgmt.gateway }} netmask=255.255.255.0 \
+  startip={{ zone.pod_range.start }} endip={{ zone.pod_range.end }} | jq -r '.pod.id')
+
+# Rede dos discos (sem VLAN e sem roteador; a API exige um gateway, que não é usado)
+cmk create storagenetworkiprange podid=$POD gateway=10.10.20.1 netmask=255.255.255.0 \
+  startip={{ zone.storage_range.start }} endip={{ zone.storage_range.end }} >/dev/null
+
+CLUSTER=$(cmk add cluster zoneid=$ZONE podid=$POD clustername=kvm-cluster hypervisor=KVM clustertype=CloudManaged | jq -r '.cluster[0].id')
+
+{% for h in groups['kvm_hosts'] %}
+cmk add host zoneid=$ZONE podid=$POD clusterid=$CLUSTER hypervisor=KVM \
+  url=http://10.10.10.{{ hostvars[h].host_octet }} username=root password='{{ kvm_root_password }}' >/dev/null
+{% endfor %}
+
+# Storage primário: Ceph RBD (2 cópias, PC1 + PC2), visível na zona inteira
+CEPH_SECRET=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' '{{ ceph_cloudstack_key }}')
+cmk create storagepool zoneid=$ZONE scope=zone hypervisor=KVM name=ceph-rbd \
+  url="rbd://cloudstack:${CEPH_SECRET}@{{ ceph.mon_ip }}/{{ ceph.pool_rbd }}" >/dev/null
+
+# Storage secundário: NFS do PC1 por cima do CephFS
+cmk add imagestore provider=NFS zoneid=$ZONE name=secondary-cephfs \
+  url=nfs://10.10.20.{{ host_octet }}{{ zone.secondary_storage_path }} >/dev/null
+
+cmk update zone id=$ZONE allocationstate=Enabled >/dev/null
+
+# Oferta de disco "ceph-hdd": tamanho livre e storage compartilhado (o único é o pool RBD do Ceph).
+# A StorageClass ceph-hdd do Kubernetes aponta para ela (04-kubernetes/csi.sh).
+cmk create diskoffering name=ceph-hdd displaytext="Disco no Ceph (HDs do PC1 e PC2)" \
+  customized=true storagetype=shared provisioningtype=thin >/dev/null
+
+# Kubernetes Service (CKS)
+cmk update configuration name=cloud.kubernetes.service.enabled value=true >/dev/null
+cmk update configuration name=endpoint.url value=http://{{ management_ip }}:8080/client/api >/dev/null
+
+echo "ZONA CRIADA: $ZONE"

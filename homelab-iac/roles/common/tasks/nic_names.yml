@@ -1,0 +1,21 @@
+# Monta nic_name.<papel> = nome no kernel (ex.: nic_name.to_pc2 = enp3s0f0),
+# a partir dos MACs de host_vars. Assim nada depende de enpXsY.
+- name: Coletar fatos de rede
+  ansible.builtin.setup: {gather_subset: [network]}
+
+- name: Mapear MAC -> interface
+  ansible.builtin.set_fact:
+    nic_name: >-
+      {{ nic_name | default({}) | combine({item.key: (ansible_interfaces
+         | map('replace', '-', '_') | map('extract', ansible_facts)
+         | selectattr('macaddress', 'defined')
+         | selectattr('macaddress', 'equalto', item.value.mac | lower)
+         | selectattr('type', 'equalto', 'ether')
+         | rejectattr('device', 'search', '\\.')
+         | map(attribute='device') | first | default('NAO-ENCONTRADA'))}) }}
+  loop: "{{ nics | dict2items }}"
+
+- name: Toda placa do inventário existe neste PC
+  ansible.builtin.assert:
+    that: "'NAO-ENCONTRADA' not in (nic_name.values() | list)"
+    fail_msg: "MAC não encontrado: confira nics em host_vars/{{ inventory_hostname }}.yml ({{ nic_name }})"

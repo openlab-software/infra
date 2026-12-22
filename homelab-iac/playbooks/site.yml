@@ -1,0 +1,21 @@
+# Configura os três PCs depois do Rocky instalado. Uso: make hosts
+# A ordem importa: o PC1 é o roteador, então ele vem primeiro.
+- name: PC1, roteador e DNS do lab
+  hosts: management
+  roles: [common, router, dns]
+
+- name: PC2 e PC3, rede dos hosts KVM
+  hosts: kvm_hosts
+  roles: [common, kvm_network]
+
+- name: Ceph nos 3 PCs (discos só no PC1 e no PC2)
+  hosts: ceph
+  roles: [ceph]
+
+- name: PC1, storage secundário, banco e Management Server
+  hosts: management
+  roles: [secondary_nfs, cloudstack_repo, mysql, cloudstack_management]
+
+- name: PC2 e PC3, KVM e agente do CloudStack
+  hosts: kvm_hosts
+  roles: [cloudstack_repo, kvm_host]

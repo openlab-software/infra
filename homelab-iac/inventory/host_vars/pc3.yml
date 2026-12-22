@@ -1,0 +1,10 @@
+# PC3: placa X79 Dual, 2x Xeon E5 v2, 32 GB DDR3. Host KVM, só SSD (usa o Ceph pela rede).
+hostname: pc3-kvm
+host_octet: 13
+ansible_host: 10.10.10.13
+nics:
+  lab: {mac: "00:00:00:00:03:01"}       # TROQUE: onboard -> PC1 (azul), cloudbr0
+  vms: {mac: "00:00:00:00:03:02"}       # TROQUE: placa -> PC2 (laranja), cloudbr1
+os_disk: disk/by-id/ata-TROQUE_SSD_120GB
+ceph_osd_devices: []                    # sem HDs: só monitor do Ceph
+guest_cpu_model: IvyBridge              # SandyBridge se os Xeons forem E5 v1

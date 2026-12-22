@@ -1,0 +1,38 @@
+# DNS do lab: dnsmasq no PC1. Funciona em Rocky Linux e em Ubuntu.
+# Nomes: todos os PCs do inventário + dns_records (network.yml).
+- name: dnsmasq (Rocky)
+  ansible.builtin.dnf: {name: dnsmasq}
+  when: ansible_os_family == 'RedHat'
+
+- name: dnsmasq (Ubuntu)
+  ansible.builtin.apt: {name: dnsmasq, update_cache: true}
+  when: ansible_os_family == 'Debian'
+
+- name: Ler só a pasta /etc/dnsmasq.d (sem o "interface=lo" de fábrica)
+  ansible.builtin.copy:
+    dest: /etc/dnsmasq.conf
+    mode: "0644"
+    content: |
+      # Gerenciado pelo Ansible (homelab-iac). A configuração fica em /etc/dnsmasq.d/
+      conf-dir=/etc/dnsmasq.d/,*.conf
+  notify: Restart dnsmasq
+
+- name: Zona homelab.lan
+  ansible.builtin.template:
+    src: homelab.conf.j2
+    dest: /etc/dnsmasq.d/homelab.conf
+    mode: "0644"
+    validate: dnsmasq --test -C %s      # arquivo com erro não derruba o DNS
+  notify: Restart dnsmasq
+
+- name: Liberar DNS no firewalld, se ele estiver ativo
+  ansible.posix.firewalld: {service: dns, permanent: true, immediate: true, state: enabled}
+  when: ansible_os_family == 'RedHat'
+  failed_when: false
+
+- name: dnsmasq ligado no boot
+  ansible.builtin.systemd: {name: dnsmasq, state: started, enabled: true}
+
+- name: Atualização automática pelo Git (ansible-pull)
+  ansible.builtin.include_tasks: pull.yml
+  when: dns_git_repo_url | length > 0
