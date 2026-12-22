@@ -37,7 +37,9 @@ dns_records:
   cloudstack: 10.10.10.11          # troque para o VIP .10 quando houver 2 Management Servers
   ceph: 10.10.10.11                # painel do Ceph em https://ceph.homelab.lan:8443
 # Atualização automática do DNS pelo Git (ansible-pull). Vazio = desligado.
-dns_git_repo_url: ""               # ex.: https://github.com/<usuario>/homelab-iac.git
+dns_git_repo_url: ""               # para ligar: https://github.com/openlab-software/infra.git
+dns_git_branch: cloudstack
+dns_git_path: homelab-iac          # pasta deste projeto dentro do repositório ("." se for a raiz)
 dns_pull_interval_min: 5
 
 ntp_servers: [a.st1.ntp.br, b.st1.ntp.br]

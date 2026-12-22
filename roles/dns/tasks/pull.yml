@@ -13,6 +13,7 @@
     minute: "*/{{ dns_pull_interval_min }}"
     user: root
     job: >-
-      ansible-pull -U {{ dns_git_repo_url }} -d /var/lib/homelab-iac
-      -i inventory/hosts.yml -l {{ inventory_hostname }} -e ansible_connection=local
-      playbooks/dns.yml >> /var/log/ansible-pull-dns.log 2>&1
+      ANSIBLE_CONFIG=/var/lib/homelab-iac/{{ dns_git_path }}/ansible.cfg
+      ansible-pull -U {{ dns_git_repo_url }} -C {{ dns_git_branch }} -d /var/lib/homelab-iac
+      -i /var/lib/homelab-iac/{{ dns_git_path }}/inventory/hosts.yml -l {{ inventory_hostname }} -e ansible_connection=local
+      {{ dns_git_path }}/playbooks/dns.yml >> /var/log/ansible-pull-dns.log 2>&1

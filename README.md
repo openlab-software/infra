@@ -112,8 +112,11 @@ Por padrão instala a versão mais nova do CSI; para fixar: `CSI_VERSION=v3.0.0 
 | `make ceph` | Depois de trocar ou adicionar um HD |
 | `make jogo` / `make lab` | Antes de ir para o Windows no PC2 / depois de voltar |
 
-DNS pelo Git: com o repositório num GitHub/GitLab, preencha `dns_git_repo_url`
-no `network.yml` e rode `make dns`. O PC1 passa a baixar o repositório a cada
+No GitHub, este projeto é a pasta `homelab-iac/` da branch `cloudstack` de
+[openlab-software/infra](https://github.com/openlab-software/infra/tree/cloudstack/homelab-iac).
+
+DNS pelo Git: preencha `dns_git_repo_url` no `network.yml`, envie a mudança
+para o GitHub e rode `make dns`. O PC1 passa a baixar o repositório a cada
 5 minutos (`ansible-pull`) e aplicar só a parte do DNS.
 
 ## Peças que não são 100% automáticas
