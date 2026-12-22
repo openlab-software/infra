@@ -1,5 +1,15 @@
 - name: jq para ler as respostas da API
-  ansible.builtin.apt: {name: jq}
+  ansible.builtin.dnf: {name: [jq, python3]}
+
+- name: Chave do Ceph para o CloudStack (criada pelo roles/ceph)
+  ansible.builtin.command: ceph auth get-key client.cloudstack
+  register: cs_key
+  changed_when: false
+  no_log: true
+
+- name: Guardar a chave
+  ansible.builtin.set_fact: {ceph_cloudstack_key: "{{ cs_key.stdout | trim }}"}
+  no_log: true
 
 - name: Script de bootstrap da zona
   ansible.builtin.template:

@@ -1,0 +1,25 @@
+# Gerenciado pelo Ansible (homelab-iac, roles/dns). Não edite aqui:
+# mude dns_records em inventory/group_vars/all/network.yml.
+listen-address=127.0.0.1,{{ dns_server }},{{ router_ips[0].split('/')[0] }}
+bind-interfaces
+no-hosts
+no-resolv
+domain-needed
+bogus-priv
+cache-size=1000
+{% for s in dns_upstream %}
+server={{ s }}
+{% endfor %}
+local=/{{ domain }}/
+domain={{ domain }}
+
+# PCs (do inventário)
+{% for h in groups['all'] %}
+host-record={{ hostvars[h].hostname }}.{{ domain }},{{ hostvars[h].hostname }},10.10.10.{{ hostvars[h].host_octet }}
+host-record={{ hostvars[h].hostname }}-discos.{{ domain }},10.10.20.{{ hostvars[h].host_octet }}
+{% endfor %}
+
+# Nomes extras (dns_records)
+{% for name, ip in dns_records.items() %}
+host-record={{ name }}.{{ domain }},{{ ip }}
+{% endfor %}

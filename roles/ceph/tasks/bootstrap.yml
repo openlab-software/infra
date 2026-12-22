@@ -1,0 +1,30 @@
+- name: cephadm ({{ ceph_release }})
+  ansible.builtin.get_url:
+    url: "https://download.ceph.com/rpm-{{ ceph_release }}/el9/noarch/cephadm"
+    dest: /usr/local/sbin/cephadm
+    mode: "0755"
+
+- name: Repositório do Ceph e ceph-common (comando "ceph")
+  ansible.builtin.shell: |
+    cephadm add-repo --release {{ ceph_release }}
+    dnf install -y ceph-common
+  args: {creates: /usr/bin/ceph}
+
+- name: Bootstrap do cluster (uma vez)
+  ansible.builtin.command: >
+    cephadm bootstrap --mon-ip {{ ceph.mon_ip }}
+    --cluster-network {{ ceph.public_network }}
+    --allow-fqdn-hostname
+    --initial-dashboard-user admin
+    --initial-dashboard-password {{ ceph_dashboard_password }}
+    --dashboard-password-noupdate
+  args: {creates: /etc/ceph/ceph.conf}
+  no_log: true
+
+- name: Ler a chave pública do cephadm
+  ansible.builtin.slurp: {src: /etc/ceph/ceph.pub}
+  register: ceph_pub
+
+- name: Guardar a chave para os outros PCs
+  ansible.builtin.set_fact:
+    ceph_pubkey: "{{ ceph_pub.content | b64decode | trim }}"

@@ -1,0 +1,102 @@
+- name: Padrões das pools (antes de criar qualquer uma)
+  ansible.builtin.command: "ceph config set global {{ item.k }} {{ item.v }}"
+  loop:
+    - {k: osd_pool_default_size, v: "{{ ceph.size }}"}
+    - {k: osd_pool_default_min_size, v: "{{ ceph.min_size }}"}
+    - {k: osd_memory_target_autotune, v: "false"}
+  changed_when: false
+
+- name: Adicionar PC2 e PC3 ao cluster
+  ansible.builtin.shell: |
+    ceph orch host ls --format json | jq -e '.[] | select(.hostname=="{{ hostvars[item].hostname }}.{{ domain }}")' >/dev/null \
+      || ceph orch host add {{ hostvars[item].hostname }}.{{ domain }} 10.10.20.{{ hostvars[item].host_octet }}
+  loop: "{{ ansible_play_hosts | difference(groups['management']) }}"
+  changed_when: false
+
+- name: Monitores em todos os PCs do Ceph, gerenciadores no PC1 e no PC3 (os que já existem)
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - ceph orch apply mon --placement="{{ ansible_play_hosts | map('extract', hostvars, 'hostname') | map('regex_replace', '$', '.' ~ domain) | join(',') }}"
+    - ceph orch apply mgr --placement="{{ ([groups['management'][0], groups['kvm_hosts'] | last] | intersect(ansible_play_hosts)) | map('extract', hostvars, 'hostname') | map('regex_replace', '$', '.' ~ domain) | join(',') }}"
+  changed_when: false
+
+- name: Memória por OSD em cada PC (o PC1 tem só 8 GB)
+  ansible.builtin.command: >
+    ceph config set osd/host:{{ hostvars[item].hostname }}.{{ domain }}
+    osd_memory_target {{ hostvars[item].ceph_osd_memory_target }}
+  loop: "{{ ansible_play_hosts }}"
+  when: hostvars[item].ceph_osd_devices | default([]) | length > 0
+  changed_when: false
+
+- name: Lista de discos por PC
+  ansible.builtin.set_fact:
+    ceph_osd_hosts: "{{ ceph_osd_hosts | default([]) + [{'host': item, 'disks': hostvars[item].ceph_osd_list}] }}"
+  loop: "{{ ansible_play_hosts }}"
+
+- name: Criar OSDs só em discos livres
+  ansible.builtin.shell: |
+    set -o pipefail
+    host={{ hostvars[item.0.host].hostname }}.{{ domain }}
+    dev={{ item.1[0] }}
+    real={{ item.1[1] }}
+    state=$(ceph orch device ls "$host" --refresh --format json \
+      | jq -r --arg d "$real" '.[].devices[] | select(.path==$d) | .available' | head -1)
+    if [ "$state" = "true" ]; then
+      ceph orch daemon add osd "$host:$dev" && echo CRIADO
+    elif ceph osd metadata --format json | jq -e --arg h "$host" --arg d "${real#/dev/}" \
+         '.[] | select(.hostname==$h and ((.devices // "") | split(",") | index($d)))' >/dev/null; then
+      echo "JA-E-OSD"
+    else
+      echo "PULADO: $host $dev ($real) não está livre (tem partições ou dados). Apague à mão se quiser usá-lo."
+    fi
+  loop: "{{ ceph_osd_hosts | subelements('disks') }}"
+  loop_control: {label: "{{ item.0.host }} {{ item.1[0] }}"}
+  register: osd_out
+  changed_when: "'CRIADO' in osd_out.stdout"
+
+- name: Avisar discos pulados
+  ansible.builtin.debug:
+    msg: "{{ osd_out.results | map(attribute='stdout') | select('search', 'PULADO') | list }}"
+  when: osd_out.results | map(attribute='stdout') | select('search', 'PULADO') | list | length > 0
+
+- name: Pool dos discos das VMs (storage primário do CloudStack)
+  ansible.builtin.shell: |
+    ceph osd pool ls | grep -qx {{ ceph.pool_rbd }} && exit 0
+    ceph osd pool create {{ ceph.pool_rbd }}
+    ceph osd pool set {{ ceph.pool_rbd }} size {{ ceph.size }}
+    ceph osd pool set {{ ceph.pool_rbd }} min_size {{ ceph.min_size }}
+    rbd pool init {{ ceph.pool_rbd }}
+    echo CRIADO
+  register: pool_out
+  changed_when: "'CRIADO' in pool_out.stdout"
+
+- name: Usuário do Ceph para o CloudStack (só a pool dos discos das VMs)
+  ansible.builtin.command: >
+    ceph auth get-or-create client.cloudstack
+    mon 'profile rbd' osd 'profile rbd pool={{ ceph.pool_rbd }}'
+  changed_when: false
+  no_log: true
+
+- name: CephFS do storage secundário
+  ansible.builtin.shell: |
+    ceph fs ls --format json | jq -e '.[] | select(.name=="{{ ceph.fs_name }}")' >/dev/null && exit 0
+    ceph fs volume create {{ ceph.fs_name }}
+    for p in $(ceph osd pool ls | grep "{{ ceph.fs_name }}"); do
+      ceph osd pool set "$p" size {{ ceph.size }}; ceph osd pool set "$p" min_size {{ ceph.min_size }}
+    done
+    echo CRIADO
+  register: fs_out
+  changed_when: "'CRIADO' in fs_out.stdout"
+
+- name: MDS do CephFS no PC3, reserva no PC1 (os que já existem)
+  ansible.builtin.command: >
+    ceph orch apply mds {{ ceph.fs_name }}
+    --placement="{{ ([groups['kvm_hosts'] | last, groups['management'][0]] | intersect(ansible_play_hosts)) | map('extract', hostvars, 'hostname') | map('regex_replace', '$', '.' ~ domain) | join(',') }}"
+  changed_when: false
+
+- name: Usuário do CephFS para o NFS do PC1
+  ansible.builtin.shell: |
+    ceph auth get client.{{ ceph.fs_name }} >/dev/null 2>&1 && exit 0
+    ceph fs authorize {{ ceph.fs_name }} client.{{ ceph.fs_name }} / rw >/dev/null
+  changed_when: false
+  no_log: true

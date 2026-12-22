@@ -1,6 +1,4 @@
-- name: restart libvirtd
+- name: Restart libvirtd
   ansible.builtin.service: {name: libvirtd, state: restarted}
-- name: reload apparmor
-  ansible.builtin.service: {name: apparmor, state: reloaded}
-- name: restart ssh
-  ansible.builtin.service: {name: ssh, state: restarted}
+- name: Restart sshd
+  ansible.builtin.service: {name: sshd, state: restarted}

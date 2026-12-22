@@ -1,0 +1,31 @@
+# Ceph com cephadm. Monitores nos 3 PCs; discos (OSDs) só no PC1 e no PC2,
+# 2 cópias com falha por host: cada dado fica 1 vez no PC1 e 1 vez no PC2.
+# SEGURANÇA: um disco só vira OSD se o Ceph o vir como "available" (sem partições).
+# Disco com dados antigos é PULADO com aviso; apagar é sempre manual (ver README).
+- name: Requisitos do cephadm em todos os PCs do Ceph
+  ansible.builtin.dnf: {name: [podman, lvm2, chrony, python3]}
+
+- name: Resolver os ids dos discos para /dev/sdX (só leitura)
+  ansible.builtin.command: "readlink -f {{ item }}"
+  loop: "{{ ceph_osd_devices | default([]) }}"
+  register: osd_real
+  changed_when: false
+  failed_when: "'TROQUE' in item or osd_real.rc != 0"
+
+- name: Guardar os caminhos resolvidos
+  ansible.builtin.set_fact:
+    ceph_osd_list: "{{ ceph_osd_devices | default([]) | zip(osd_real.results | map(attribute='stdout')) | list }}"
+
+- name: Etapa do PC1 (bootstrap e orquestração)
+  ansible.builtin.include_tasks: bootstrap.yml
+  when: inventory_hostname == groups['management'][0]
+
+- name: Chave do cephadm no root dos outros PCs
+  ansible.posix.authorized_key:
+    user: root
+    key: "{{ hostvars[groups['management'][0]].ceph_pubkey }}"
+  when: inventory_hostname != groups['management'][0]
+
+- name: Etapa do PC1 (hosts, discos e pools)
+  ansible.builtin.include_tasks: cluster.yml
+  when: inventory_hostname == groups['management'][0]

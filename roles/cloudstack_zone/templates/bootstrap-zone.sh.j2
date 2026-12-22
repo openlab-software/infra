@@ -19,19 +19,19 @@ if [ "$(cmk list zones name={{ zone.name }} | jq -r '.count // 0')" != "0" ]; th
 fi
 
 ZONE=$(cmk create zone name={{ zone.name }} networktype=Advanced \
-  dns1={{ dns_external[0] }} dns2={{ dns_external[1] }} internaldns1={{ dns_internal }} \
+  dns1={{ dns_upstream[0] }} dns2={{ dns_upstream[1] }} internaldns1={{ dns_server }} \
   guestcidraddress={{ zone.guest_cidr }} localstorageenabled=false | jq -r '.zone.id')
 
-# Rede física 1: gerência + storage em cloudbr0
-PN1=$(cmk create physicalnetwork zoneid=$ZONE name=phy-mgmt isolationmethods=VLAN | jq -r '.physicalnetwork.id')
+# Rede física 1 (cabo azul, cloudbr0): gerência, discos e internet das VMs, tudo sem tag
+PN1=$(cmk create physicalnetwork zoneid=$ZONE name=phy-lab isolationmethods=VLAN | jq -r '.physicalnetwork.id')
 cmk add traffictype physicalnetworkid=$PN1 traffictype=Management kvmnetworklabel=cloudbr0 >/dev/null
 cmk add traffictype physicalnetworkid=$PN1 traffictype=Storage    kvmnetworklabel=cloudbr0 >/dev/null
+cmk add traffictype physicalnetworkid=$PN1 traffictype=Public     kvmnetworklabel=cloudbr0 >/dev/null
 cmk update physicalnetwork id=$PN1 state=Enabled >/dev/null
 
-# Rede física 2: pública + guest em cloudbr1
-PN2=$(cmk create physicalnetwork zoneid=$ZONE name=phy-guest isolationmethods=VLAN vlan={{ guest_vlan_range }} | jq -r '.physicalnetwork.id')
+# Rede física 2 (cabo laranja PC2 <-> PC3, cloudbr1): redes das VMs, VLANs {{ guest_vlan_range }}
+PN2=$(cmk create physicalnetwork zoneid=$ZONE name=phy-vms isolationmethods=VLAN vlan={{ guest_vlan_range }} | jq -r '.physicalnetwork.id')
 cmk add traffictype physicalnetworkid=$PN2 traffictype=Guest  kvmnetworklabel=cloudbr1 >/dev/null
-cmk add traffictype physicalnetworkid=$PN2 traffictype=Public kvmnetworklabel=cloudbr1 >/dev/null
 cmk update physicalnetwork id=$PN2 state=Enabled >/dev/null
 
 # Provedores de rede (Virtual Router e VPC Router) na rede de guest
@@ -46,17 +46,17 @@ ILB=$(cmk list internalloadbalancerelements nspid=$NSP | jq -r '.internalloadbal
 cmk configure internalloadbalancerelement id=$ILB enabled=true >/dev/null
 cmk update networkserviceprovider id=$NSP state=Enabled >/dev/null
 
-# IPs públicos (VLAN {{ vlans.public.id }})
-cmk create vlaniprange zoneid=$ZONE forvirtualnetwork=true vlan={{ vlans.public.id }} \
-  gateway={{ vlans.public.gateway }} netmask=255.255.255.0 \
+# Internet das VMs (sem VLAN; gateway = PC1, que faz NAT)
+cmk create vlaniprange zoneid=$ZONE forvirtualnetwork=true vlan=untagged \
+  gateway={{ networks.public.gateway }} netmask=255.255.255.0 \
   startip={{ zone.public_range.start }} endip={{ zone.public_range.end }} >/dev/null
 
 # Pod (IPs das system VMs na gerência)
-POD=$(cmk create pod zoneid=$ZONE name=pod1 gateway={{ vlans.mgmt.gateway }} netmask=255.255.255.0 \
+POD=$(cmk create pod zoneid=$ZONE name=pod1 gateway={{ networks.mgmt.gateway }} netmask=255.255.255.0 \
   startip={{ zone.pod_range.start }} endip={{ zone.pod_range.end }} | jq -r '.pod.id')
 
-# Rede de storage (VLAN {{ vlans.storage.id }}, sem roteador; gateway exigido pela API)
-cmk create storagenetworkiprange podid=$POD vlan={{ vlans.storage.id }} gateway=10.10.20.1 netmask=255.255.255.0 \
+# Rede dos discos (sem VLAN e sem roteador; a API exige um gateway, que não é usado)
+cmk create storagenetworkiprange podid=$POD gateway=10.10.20.1 netmask=255.255.255.0 \
   startip={{ zone.storage_range.start }} endip={{ zone.storage_range.end }} >/dev/null
 
 CLUSTER=$(cmk add cluster zoneid=$ZONE podid=$POD clustername=kvm-cluster hypervisor=KVM clustertype=CloudManaged | jq -r '.cluster[0].id')
@@ -66,10 +66,14 @@ cmk add host zoneid=$ZONE podid=$POD clusterid=$CLUSTER hypervisor=KVM \
   url=http://10.10.10.{{ hostvars[h].host_octet }} username=root password='{{ kvm_root_password }}' >/dev/null
 {% endfor %}
 
-cmk create storagepool zoneid=$ZONE podid=$POD clusterid=$CLUSTER scope=cluster name=primary-nfs \
-  url=nfs://{{ nfs_server_ip }}{{ zone.primary_storage_path }} >/dev/null
-cmk add imagestore provider=NFS zoneid=$ZONE name=secondary-nfs \
-  url=nfs://{{ nfs_server_ip }}{{ zone.secondary_storage_path }} >/dev/null
+# Storage primário: Ceph RBD (2 cópias, PC1 + PC2), visível na zona inteira
+CEPH_SECRET=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' '{{ ceph_cloudstack_key }}')
+cmk create storagepool zoneid=$ZONE scope=zone hypervisor=KVM name=ceph-rbd \
+  url="rbd://cloudstack:${CEPH_SECRET}@{{ ceph.mon_ip }}/{{ ceph.pool_rbd }}" >/dev/null
+
+# Storage secundário: NFS do PC1 por cima do CephFS
+cmk add imagestore provider=NFS zoneid=$ZONE name=secondary-cephfs \
+  url=nfs://10.10.20.{{ host_octet }}{{ zone.secondary_storage_path }} >/dev/null
 
 cmk update zone id=$ZONE allocationstate=Enabled >/dev/null
 

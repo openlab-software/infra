@@ -1,11 +1,7 @@
-- name: Chave do repositório do CloudStack
-  ansible.builtin.get_url:
-    url: "{{ cloudstack_repo_key }}"
-    dest: /etc/apt/keyrings/cloudstack.asc
-    mode: "0644"
-
-- name: Repositório do CloudStack {{ cloudstack_version }}
-  ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/cloudstack.asc] {{ cloudstack_repo_url }} {{ ansible_distribution_release }} {{ cloudstack_version }}"
-    filename: cloudstack
-    update_cache: true
+- name: Repositório do CloudStack {{ cloudstack_version }} (EL9)
+  ansible.builtin.yum_repository:
+    name: cloudstack
+    description: Apache CloudStack {{ cloudstack_version }}
+    baseurl: "{{ cloudstack_repo_url }}"
+    gpgcheck: false        # como na documentação oficial do CloudStack
+    enabled: true

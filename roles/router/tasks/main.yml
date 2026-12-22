@@ -1,0 +1,62 @@
+# PC1 vira o roteador do lab: bridge br-lab juntando os dois cabos diretos,
+# gateways das redes, NAT para a internet da casa e firewall (nftables).
+- name: Placa da casa por DHCP (reserve o IP {{ home.pc1_ip }} no roteador da casa)
+  community.general.nmcli:
+    conn_name: casa
+    ifname: "{{ nic_name.home }}"
+    type: ethernet
+    method4: auto
+    dns4_ignore_auto: true             # o PC1 usa o próprio DNS (dnsmasq)
+    method6: disabled
+    state: present
+    autoconnect: true
+
+- name: Bridge do lab
+  community.general.nmcli:
+    conn_name: br-lab
+    ifname: br-lab
+    type: bridge
+    stp: false
+    method4: manual
+    ip4: "{{ router_ips + ['10.10.10.' ~ host_octet ~ '/24', '10.10.20.' ~ host_octet ~ '/24'] }}"
+    dns4: ["{{ dns_server }}"]
+    dns4_search: ["{{ domain }}"]
+    method6: disabled
+    state: present
+    autoconnect: true
+
+- name: Cabos diretos para PC2 e PC3 dentro da bridge
+  community.general.nmcli:
+    conn_name: "br-lab-{{ item }}"
+    ifname: "{{ nic_name[item] }}"
+    type: ethernet
+    slave_type: bridge
+    master: br-lab
+    state: present
+    autoconnect: true
+  loop: [to_pc2, to_pc3]
+
+- name: Subir as conexões
+  ansible.builtin.command: "nmcli connection up {{ item }}"
+  loop: [br-lab, br-lab-to_pc2, br-lab-to_pc3, casa]
+  changed_when: false
+
+- name: Repassar pacotes entre redes
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-homelab-router.conf
+
+- name: nftables
+  ansible.builtin.dnf: {name: nftables}
+
+- name: Firewall e NAT do lab
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/sysconfig/nftables.conf
+    mode: "0600"
+    validate: nft -c -f %s
+  notify: Reload nftables
+
+- name: nftables ligado no boot
+  ansible.builtin.systemd: {name: nftables, state: started, enabled: true}

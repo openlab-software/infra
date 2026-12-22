@@ -1,0 +1,18 @@
+# A cada {{ dns_pull_interval_min }} min o PC1 baixa o repositório e aplica playbooks/dns.yml.
+# Novo nome = editar dns_records em network.yml + git push. Desfazer = git revert.
+- name: git e ansible-core para o ansible-pull
+  ansible.builtin.package: {name: [git, ansible-core]}
+
+- name: Coleções usadas pelo playbook do DNS
+  ansible.builtin.command: ansible-galaxy collection install ansible.posix community.general
+  changed_when: false
+
+- name: Agendar o ansible-pull
+  ansible.builtin.cron:
+    name: homelab-dns-pull
+    minute: "*/{{ dns_pull_interval_min }}"
+    user: root
+    job: >-
+      ansible-pull -U {{ dns_git_repo_url }} -d /var/lib/homelab-iac
+      -i inventory/hosts.yml -l {{ inventory_hostname }} -e ansible_connection=local
+      playbooks/dns.yml >> /var/log/ansible-pull-dns.log 2>&1

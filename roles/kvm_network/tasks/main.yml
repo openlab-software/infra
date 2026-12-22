@@ -1,0 +1,59 @@
+# Host KVM: cloudbr0 no cabo azul (gerência + discos + internet das VMs, sem tag)
+# e cloudbr1 no cabo laranja (redes das VMs, VLANs {{ guest_vlan_range }}).
+# Nunca ligue as duas bridges entre si: faria um laço com o PC1.
+- name: cloudbr0 (cabo para o PC1)
+  community.general.nmcli:
+    conn_name: cloudbr0
+    ifname: cloudbr0
+    type: bridge
+    stp: false
+    forwarddelay: 0
+    method4: manual
+    ip4: ["10.10.10.{{ host_octet }}/24", "10.10.20.{{ host_octet }}/24"]
+    gw4: "{{ networks.mgmt.gateway }}"
+    dns4: ["{{ dns_server }}"]
+    dns4_search: ["{{ domain }}"]
+    method6: disabled
+    state: present
+    autoconnect: true
+
+- name: cloudbr1 (cabo laranja, sem IP)
+  community.general.nmcli:
+    conn_name: cloudbr1
+    ifname: cloudbr1
+    type: bridge
+    stp: false
+    forwarddelay: 0
+    method4: disabled
+    method6: disabled
+    state: present
+    autoconnect: true
+
+- name: Placas dentro das bridges
+  community.general.nmcli:
+    conn_name: "{{ item.bridge }}-{{ item.nic }}"
+    ifname: "{{ nic_name[item.nic] }}"
+    type: ethernet
+    slave_type: bridge
+    master: "{{ item.bridge }}"
+    state: present
+    autoconnect: true
+  loop:
+    - {bridge: cloudbr0, nic: lab}
+    - {bridge: cloudbr1, nic: vms}
+
+- name: Desligar a conexão do instalador na placa do lab
+  ansible.builtin.shell: |
+    set -e
+    for c in $(nmcli -g NAME,DEVICE connection show | awk -F: '$2=="{{ nic_name.lab }}" && $1 !~ /^cloudbr/ {print $1}'); do
+      nmcli connection modify "$c" connection.autoconnect no
+    done
+  changed_when: false
+
+- name: Subir as bridges (a sessão SSH pode piscar)
+  ansible.builtin.shell: >
+    nmcli connection up cloudbr0-lab && nmcli connection up cloudbr0 &&
+    nmcli connection up cloudbr1-vms && nmcli connection up cloudbr1
+  async: 60
+  poll: 5
+  changed_when: false

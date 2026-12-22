@@ -1,0 +1,4 @@
+# Só o Ceph. Uso: make ceph
+- name: Ceph
+  hosts: ceph
+  roles: [ceph]

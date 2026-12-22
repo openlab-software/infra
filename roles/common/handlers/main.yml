@@ -1,2 +1,2 @@
-- name: restart chrony
-  ansible.builtin.service: {name: chrony, state: restarted}
+- name: Restart chronyd
+  ansible.builtin.service: {name: chronyd, state: restarted}

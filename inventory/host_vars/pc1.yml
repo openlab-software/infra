@@ -1,7 +1,16 @@
-# PC1: LGA1156, Management Server + MySQL + NFS
+# PC1: Core i3-3250 (LGA1155), 8 GB DDR3. Gerência, roteador, DNS e discos do Ceph.
 hostname: pc1-mgmt
 host_octet: 11
+ansible_host: "{{ home.pc1_ip }}"        # o notebook alcança o PC1 pela rede da casa
 nics:
-  mgmt:    {mac: "00:00:00:00:01:0a"}   # TROQUE: porta onboard -> switch P2 (VLAN 10)
-  storage: {mac: "00:00:00:00:01:14"}   # TROQUE: Intel 82574L -> switch P3 (VLAN 20)
-nfs_disk: /dev/sdb                      # disco dedicado ao NFS (formatado se estiver vazio)
+  home:    {mac: "00:00:00:00:01:01"}   # TROQUE: onboard -> switch da casa (cinza)
+  to_pc2:  {mac: "00:00:00:00:01:02"}   # TROQUE: placa de 2 portas, porta 1 -> PC2 (azul)
+  to_pc3:  {mac: "00:00:00:00:01:03"}   # TROQUE: placa de 2 portas, porta 2 -> PC3 (azul)
+# Disco do sistema: o Kickstart só toca nele. Use o caminho estável de /dev/disk/by-id/
+os_disk: disk/by-id/ata-TROQUE_SSD_120GB
+# HDs entregues ao Ceph (APAGADOS na criação do OSD). Por id, nunca /dev/sdX.
+ceph_osd_devices:
+  - /dev/disk/by-id/ata-TROQUE_HD_2TB
+  - /dev/disk/by-id/ata-TROQUE_HD_1TB
+  - /dev/disk/by-id/ata-TROQUE_HD_500GB
+ceph_osd_memory_target: 1073741824    # 1 GiB por OSD: o PC1 só tem 8 GB

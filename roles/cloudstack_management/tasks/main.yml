@@ -1,5 +1,5 @@
 - name: Pacote do Management Server
-  ansible.builtin.apt: {name: cloudstack-management}
+  ansible.builtin.dnf: {name: cloudstack-management}
 
 - name: Criar banco do CloudStack (uma vez)
   ansible.builtin.command: >
@@ -14,7 +14,7 @@
   register: setup_mgmt
 
 - name: Marca de setup concluído
-  ansible.builtin.file: {path: /etc/cloudstack/management/.homelab-setup-done, state: touch}
+  ansible.builtin.file: {path: /etc/cloudstack/management/.homelab-setup-done, state: touch, mode: "0644"}
   when: setup_mgmt is changed
 
 - name: Esperar a API responder na 8080
